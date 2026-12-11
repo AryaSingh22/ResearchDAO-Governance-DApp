@@ -115,6 +115,8 @@ contract Treasury is Ownable, Pausable, ReentrancyGuard {
         require(amount > 0, "amount must be > 0");
         require(duration > 0, "duration must be > 0");
         require(address(this).balance >= amount, "insufficient ETH balance");
+        // Overwriting a live stream would silently drop what the recipient is still owed.
+        require(!streams[recipient].active, "stream already active");
 
         streamIds[recipient]++;
         streams[recipient] = Stream({
@@ -132,9 +134,7 @@ contract Treasury is Ownable, Pausable, ReentrancyGuard {
         require(stream.active, "no active stream");
         require(block.timestamp >= stream.startTime, "stream not started");
 
-        uint256 elapsed = block.timestamp - stream.startTime;
-        uint256 totalClaimable = (stream.totalAmount * elapsed) / stream.duration;
-        uint256 claimable = totalClaimable - stream.claimedAmount;
+        uint256 claimable = _vested(stream) - stream.claimedAmount;
 
         require(claimable > 0, "nothing to claim");
 
@@ -158,9 +158,17 @@ contract Treasury is Ownable, Pausable, ReentrancyGuard {
         Stream storage stream = streams[recipient];
         if (!stream.active || block.timestamp < stream.startTime) return 0;
         
-        uint256 elapsed = block.timestamp - stream.startTime;
-        uint256 totalClaimable = (stream.totalAmount * elapsed) / stream.duration;
+        uint256 totalClaimable = _vested(stream);
         return totalClaimable > stream.claimedAmount ? totalClaimable - stream.claimedAmount : 0;
+    }
+
+    /// @dev Amount vested so far, capped at totalAmount once the stream's duration has passed.
+    function _vested(Stream storage stream) internal view returns (uint256) {
+        uint256 elapsed = block.timestamp - stream.startTime;
+        if (elapsed >= stream.duration) {
+            return stream.totalAmount;
+        }
+        return (stream.totalAmount * elapsed) / stream.duration;
     }
 }
 
