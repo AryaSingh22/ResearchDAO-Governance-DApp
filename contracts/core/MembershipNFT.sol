@@ -10,7 +10,8 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
  * Can be minted by governance proposals or by meeting certain criteria
  */
 contract MembershipNFT is ERC721, ERC721URIStorage, Ownable {
-    uint256 private _tokenIds;
+    uint256 private _tokenIds; // total ever minted, also the last token id
+    uint256 private _burnedCount;
     
     string public baseTokenURI;
     bool public mintingEnabled;
@@ -128,7 +129,13 @@ contract MembershipNFT is ERC721, ERC721URIStorage, Ownable {
     }
 
     // View functions
+    /// @notice Number of current members (minted minus burned or revoked)
     function totalSupply() external view returns (uint256) {
+        return _tokenIds - _burnedCount;
+    }
+
+    /// @notice Number of membership tokens ever minted, including burned ones
+    function totalMinted() external view returns (uint256) {
         return _tokenIds;
     }
 
@@ -169,6 +176,8 @@ contract MembershipNFT is ERC721, ERC721URIStorage, Ownable {
         if (to == address(0)) {
             isMember[from] = false;
             delete memberTokenId[from];
+            delete memberSince[tokenId];
+            _burnedCount++;
         }
         return super._update(to, tokenId, auth);
     }
